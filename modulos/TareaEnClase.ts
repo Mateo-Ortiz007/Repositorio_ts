@@ -32,6 +32,7 @@ class Biblioteca {
 
     // Gestión de libros
     agregarLibro(libro: Libro): void {
+        if (this.libros.some(l => l.id === libro.id)) return;
         this.libros.push(libro);
     }
 
@@ -53,12 +54,21 @@ class Biblioteca {
     }
 
     listarLibros(): Libro[] {
-        return this.libros;
+        return Array.from(new Map(this.libros.map(l => [l.id, l])).values());
     }
 
     // Gestión de usuarios
-    registrarUsuario(usuario: Usuario): void {
+    agregarUsuario(usuario: Usuario): void {
         this.usuarios.push(usuario);
+    }
+
+    registrarUsuario(usuario: Usuario): void {
+        this.agregarUsuario(usuario);
+    }
+
+    buscarUsuarioPorNombre(nombre: string): Usuario[] {
+        const q = nombre.toLowerCase();
+        return this.usuarios.filter(u => u.nombre.toLowerCase().includes(q));
     }
 
     buscarUsuarioPorCedula(cedula: number): Usuario | undefined {
@@ -89,21 +99,37 @@ class Biblioteca {
         return `Préstamo registrado: ${usuario.nombre} -> ${libro.titulo} (id prestamo ${prestamo.id})`;
     }
 
-    devolverLibro(prestamoId: number): string {
+    devolverLibro(prestamoId: number, fechaDevolucion: Date = new Date()): string {
         const prestamo = this.prestamos.find(p => p.id === prestamoId);
         if (!prestamo) return `Error: préstamo con id ${prestamoId} no encontrado.`;
         if (prestamo.fechaDevolucion) return `Error: este préstamo ya fue devuelto el ${prestamo.fechaDevolucion}.`;
+        if (!(fechaDevolucion instanceof Date) || isNaN(fechaDevolucion.getTime())) {
+            return "Error: fecha de devolución inválida.";
+        }
+        if (fechaDevolucion < prestamo.fechaPrestamo) {
+            return "Error: la fecha de devolución no puede ser anterior a la fecha de préstamo.";
+        }
 
         const libro = this.libros.find(l => l.id === prestamo.libroId);
         if (!libro) return `Error: libro del préstamo no existe.`;
 
-        prestamo.fechaDevolucion = new Date();
+        prestamo.fechaDevolucion = fechaDevolucion;
         libro.disponible = true;
-        return `Devolución registrada: ${libro.titulo} (id prestamo ${prestamo.id})`;
+        return `Devolución registrada: ${libro.titulo} (id prestamo ${prestamo.id}), fecha de devolución ${fechaDevolucion.toLocaleDateString()}`;
     }
 
     listarPrestamos(): Prestamo[] {
         return this.prestamos;
+    }
+
+    listarPrestamosActivos(fechaDevolucion: Date = new Date()): Prestamo[] {
+        if (!(fechaDevolucion instanceof Date) || isNaN(fechaDevolucion.getTime())) {
+            throw new Error("Fecha de devolución inválida.");
+        }
+
+        return this.prestamos
+            .filter(p => !p.fechaDevolucion)
+            .map(p => ({ ...p, fechaDevolucion }));
     }
 }
 
@@ -124,7 +150,9 @@ for (const l of librosIniciales) biblio.agregarLibro(l);
 const usuariosIniciales: Usuario[] = [
     { id: 1, nombre: "María López", cedula: 123456789, correo: "maria@example.com", telefono: "555-0101" },
     { id: 2, nombre: "Carlos Pérez", cedula: 987654321, correo: "carlos@example.com", telefono: "555-0202" },
-    { id: 3, nombre: "Luisa García", cedula: 456789123, correo: "luisa@example.com", telefono: "555-0303" }
+    { id: 3, nombre: "Luisa García", cedula: 456789123, correo: "luisa@example.com", telefono: "555-0303" },
+    { id: 4, nombre: "Mateo Ortiz", cedula: 321654987, correo: "mateo@example.com", telefono: "555-0404" },
+    { id: 5, nombre: "Profe_Metodologia", cedula: 111111111, correo: "profe@example.com", telefono: "555-0505" }
 ];
 
 for (const u of usuariosIniciales) biblio.registrarUsuario(u);
@@ -153,13 +181,28 @@ if (usuarioMaria && cleanCode) {
 const prestamos = biblio.listarPrestamos();
 if (prestamos.length > 0) {
     const idPrestamo = prestamos[0]!.id;
+    const fechaDevolucionValida = new Date();
     console.log("--- Caso 4: devolución ---");
-    console.log(biblio.devolverLibro(idPrestamo));
+    console.log(biblio.devolverLibro(idPrestamo, fechaDevolucionValida));
     console.log("Disponibilidad de 'Clean Code' tras devolución:", biblio.listarLibros().find(l => l.titulo === "Clean Code")?.disponible);
 }
+
 
 // Caso 5 - Listar todos los préstamos
 console.log("--- Caso 5: lista de préstamos ---");
 console.table(biblio.listarPrestamos());
+console.log("--- Caso 5: lista de préstamos activos ---");
+console.table(biblio.listarPrestamosActivos());
+
+// Caso 6 - Agregar un préstamo activo
+const usuarioCarlos = usuariosIniciales.find(u => u.nombre === "Carlos Pérez");
+const pragmaticProgrammer = librosIniciales.find(l => l.titulo === "The Pragmatic Programmer");
+if (usuarioCarlos && pragmaticProgrammer) {
+    console.log("--- Caso 6: nuevo préstamo activo ---");
+    const prestamoActivo = biblio.prestarLibro(pragmaticProgrammer.id, usuarioCarlos.id);
+    console.log(prestamoActivo);
+    console.log("Lista de préstamos activos:");
+    console.table(biblio.listarPrestamosActivos());
+}
 
 
